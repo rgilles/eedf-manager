@@ -1,12 +1,17 @@
 // Diagnostic integration code, not a production submission backend.
 const DRIVE = 'https://www.googleapis.com/drive/v3';
-const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
+export const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 
 export const columns = [
   'expense_id', 'submitter', 'amount', 'currency', 'receipt_photo_ids',
   'expense_date', 'submitted_at', 'expense_year', 'expense_month',
   'expense_day', 'object', 'budget_type', 'reimbursement_required',
 ];
+
+export function syntheticExpenseRow(photoId, expenseId = `probe-${crypto.randomUUID()}`) {
+  return [expenseId, 'synthetic@example.invalid', 12.5, 'EUR', photoId,
+    '2026-01-15', new Date().toISOString(), 2026, 1, 15, 'Achats alimentaires', 'Weekend', false];
+}
 
 export class GoogleProbe {
   constructor(credentials, fetcher = fetch) {
@@ -44,7 +49,11 @@ export class GoogleProbe {
       ...options, headers, signal: AbortSignal.timeout(30_000),
     });
     // Never include Google error bodies, credentials, or authenticated URLs in logs.
-    if (!response.ok) throw new Error(`Google API request failed (${response.status}). No write was retried.`);
+    if (!response.ok) {
+      const error = new Error(`Google API request failed (${response.status}).`);
+      error.status = response.status;
+      throw error;
+    }
     try { return await response.json(); }
     catch { throw new Error('Google returned an invalid API response. No write was retried.'); }
   }
@@ -124,11 +133,9 @@ export class GoogleProbe {
   }
 
   appendFixture(state, photoId) {
-    const date = '2026-01-15';
     const range = `'${state.sheetTitle.replaceAll("'", "''")}'!A:M`;
     return this.json(`${SHEETS}/${state.spreadsheetId}/values/${encodeURIComponent(range)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, 'POST', {
-      values: [[`probe-${crypto.randomUUID()}`, 'synthetic@example.invalid', 12.5, 'EUR', photoId,
-        date, new Date().toISOString(), 2026, 1, 15, 'Achats alimentaires', 'Weekend', false]],
+      values: [syntheticExpenseRow(photoId)],
     });
   }
 }

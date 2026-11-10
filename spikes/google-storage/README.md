@@ -5,7 +5,7 @@ This is a disposable integration probe, not the application or a production back
 Run the local protocol tests:
 
 ```sh
-node --test --test-isolation=none spikes/google-storage/google.test.mjs
+node --test --test-isolation=none spikes/google-storage/*.test.mjs
 ```
 
 These tests simulate Google responses. They establish membership filtering, pagination, revocation rechecks, fail-closed errors, owner credential handling, the row schema, and refusal to blindly retry an ambiguous append. They do not validate Google credentials, JWT signatures, live Drive sharing, offline browser storage, or Cloudflare limits.
@@ -63,11 +63,23 @@ Confirm `PRESENT (reader)`. The API check requires a direct Viewer grant on the 
 
 Probe data is not deleted automatically. After recording results, the owner may remove the clearly named probe folder manually.
 
+## Live expense row retry check
+
+After successful setup, run the retry probe to write one more synthetic expense in the same test spreadsheet and verify it appears exactly once.
+
+```sh
+node spikes/google-storage/retry-probe.mjs
+```
+
+The probe verifies the owner's account and the synthetic spreadsheet's identity. It saves the test input in `.local/google-retry-probe.json`, uses the existing synthetic receipt, and sends two simultaneous attempts. It deliberately discards the first successful write response and then retries. Reruns reuse the same input and confirm the existing row.
+
+Each Sheets batch creates a project-visible marker with a unique metadata ID and appends the expense. Sheets applies the batch atomically. A retry reads the marker and checks the expense ID and payload digest before treating it as committed. Keep the submission inputs and markers intact across retries. [Sheets batch updates](https://developers.google.com/workspace/sheets/api/guides/batchupdate) · [Developer metadata](https://developers.google.com/workspace/sheets/api/guides/metadata)
+
 ## Remaining validation gates
 
 - Google sign-in: valid Gmail account accepted only with current folder sharing; unsigned/expired/wrong-audience credentials rejected. Use a maintained JWT library in the eventual backend; `hasMembership` accepts **already verified** identity claims and does not validate tokens.
 - Narrow access to an existing owner-selected folder and owner-token refresh after access-token expiry.
-- Submission recovery: Sheets append has no documented idempotency key. A read-before-append check alone cannot prevent simultaneous duplicates. Choose and test a durable coordination/reconciliation approach before building submission.
+- Submission recovery: retain the same expense ID, photo IDs, and payload through draft recovery. Validate retry-safe photo uploads with pre-generated Drive IDs. [Drive upload retries](https://developers.google.com/workspace/drive/api/guides/manage-uploads#use_a_pre-generated_id_to_upload_files)
 - Cloudflare runtime: deploy the authenticated integration probe and measure CPU/subrequests on the actual free plan, including token verification, refresh, uploads, and concurrent calls. Local Node timings are not evidence of Worker CPU compliance.
 - PWA: test camera/gallery, compressed receipt readability, per-account IndexedDB drafts, reload/offline recovery, and deletion only after confirmed submission on target mobile browsers.
 
