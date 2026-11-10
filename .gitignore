@@ -205,3 +205,11 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Expense application local credentials and tooling
+.local/
+.env.*
+!.env.example
+.dev.vars
+node_modules/
+.wrangler/
