@@ -5,6 +5,8 @@
   "scripts": {
     "test": "node --test --test-isolation=none worker.test.mjs",
     "test:browser": "PLAYWRIGHT_BROWSERS_PATH=../../.local/playwright-browsers playwright test",
+    "metrics": "wrangler whoami > /dev/null && node metrics.mjs",
+    "verify:probe": "node verify.mjs",
     "prepare:probe": "node prepare.mjs",
     "check:bundle": "wrangler deploy --dry-run",
     "login": "wrangler login",

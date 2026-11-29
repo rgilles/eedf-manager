@@ -13,20 +13,24 @@ export async function uploadReceiptOnce(google, { folderId, photoId, expenseId }
     if (file.id !== photoId) throw new Error('Drive returned an unexpected photo ID.');
     return 'uploaded';
   } catch (writeError) {
-    let file;
     try {
-      const id = encodeURIComponent(photoId);
-      file = await google.request(`${DRIVE}/files/${id}?fields=id,name,parents,trashed,mimeType,sha256Checksum`);
+      await verifyUploadedReceipt(google, { folderId, photoId, expenseId });
     } catch (readError) {
       if (readError.status === 404) throw writeError;
       throw readError;
     }
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', syntheticReceiptBytes()));
-    const checksum = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
-    if (file.id !== photoId || file.name !== name || file.trashed || !file.parents?.includes(folderId) ||
-        file.mimeType !== 'image/png' || file.sha256Checksum !== checksum) {
-      throw new Error('The reserved Drive ID contains a different receipt.');
-    }
     return 'already uploaded';
+  }
+}
+
+export async function verifyUploadedReceipt(google, { folderId, photoId, expenseId }) {
+  const id = encodeURIComponent(photoId);
+  const file = await google.request(`${DRIVE}/files/${id}?fields=id,name,parents,trashed,mimeType,sha256Checksum`);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', syntheticReceiptBytes()));
+  const checksum = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+  if (file.id !== photoId || file.name !== `synthetic-receipt-${expenseId}.png` ||
+      file.trashed || !file.parents?.includes(folderId) || file.mimeType !== 'image/png' ||
+      file.sha256Checksum !== checksum) {
+    throw new Error('The reserved Drive ID contains a different receipt.');
   }
 }

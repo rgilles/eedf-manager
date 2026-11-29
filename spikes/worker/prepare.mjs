@@ -1,4 +1,5 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { chmod, readFile, writeFile } from 'node:fs/promises';
 import { GoogleProbe, syntheticExpenseRow } from '../google-storage/google.mjs';
 import { verifySyntheticSpreadsheet } from '../google-storage/probe-context.mjs';
 import { reservePhotoId } from '../google-storage/upload-retry.mjs';
@@ -44,8 +45,17 @@ try {
   }
   const { clientId, clientSecret, refreshToken, ownerEmail, testMemberEmail } = config;
   const value = JSON.stringify({ clientId, clientSecret, refreshToken, ownerEmail, testMemberEmail, submission });
+  const keyPath = new URL('worker-probe-session-key', local);
+  try {
+    await writeFile(keyPath, randomBytes(32).toString('base64url') + '\n', { mode: 0o600, flag: 'wx' });
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  }
+  const sessionKey = (await readFile(keyPath, 'utf8')).trim();
+  if (!/^[A-Za-z0-9_-]{43}$/.test(sessionKey)) throw new Error('The saved application session key is invalid.');
+  await chmod(keyPath, 0o600);
   const secrets = new URL('worker-probe-secrets.json', local);
-  await writeFile(secrets, JSON.stringify({ PROBE_CONFIG: value }) + '\n', { mode: 0o600 });
+  await writeFile(secrets, JSON.stringify({ PROBE_CONFIG: value, PROBE_SESSION_KEY: sessionKey }) + '\n', { mode: 0o600 });
   console.log('Prepared the fixed synthetic expense and ignored .local/worker-probe-secrets.json.');
 } catch (error) {
   console.error(error instanceof SyntaxError ? 'Could not parse the saved local probe configuration.' : error.message);

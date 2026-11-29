@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { createLocalJWKSet, decodeJwt, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { syntheticExpenseRow, syntheticReceiptBytes } from '../google-storage/google.mjs';
 import worker, { verifyGoogleCredential } from './worker.mjs';
 
@@ -15,7 +15,7 @@ const draft = {
   expenseId: '00000000-0000-4000-8000-000000000001',
 };
 draft.row = syntheticExpenseRow(draft.photoId, draft.expenseId);
-const env = { PROBE_CONFIG: JSON.stringify({
+const env = { PROBE_SESSION_KEY: Buffer.alloc(32, 42).toString('base64url'), PROBE_CONFIG: JSON.stringify({
   clientId: audience, clientSecret: 'test-client-secret', refreshToken: 'test-refresh-token',
   ownerEmail: 'owner@gmail.com', testMemberEmail: member, submission: draft,
 }) };
@@ -44,6 +44,8 @@ test('the Worker verifies signature, audience, expiry, and browser challenge', a
 test('Viewer submissions handle retries, expired owner authorization, and revoked access', async t => {
   let shared = true;
   let ownerAuthorizationExpired = false;
+  let ownsProbeFile = true;
+  let fileInProbeFolder = true;
   let file;
   let marker;
   const rows = [];
@@ -59,14 +61,13 @@ test('Viewer submissions handle retries, expired owner authorization, and revoke
         : Response.json({ access_token: 'owner-access' });
     }
     assert.equal(options.headers.get('Authorization'), 'Bearer owner-access');
-    if (path === '/drive/v3/about') return Response.json({ user: { emailAddress: 'owner@gmail.com' } });
     if (path.endsWith('/permissions')) return Response.json({ permissions: shared ? [{
       type: 'user', emailAddress: member, role: 'reader', permissionDetails: [{ inherited: false }],
     }] : [] });
     if (path === '/drive/v3/files/test-sheet') return Response.json({
-      name: 'Technical probe — not real expenses', parents: [draft.folderId], trashed: false,
+      name: 'Technical probe — not real expenses', parents: fileInProbeFolder ? [draft.folderId] : [],
+      ownedByMe: ownsProbeFile, trashed: false,
     });
-    if (path === '/v4/spreadsheets/test-sheet') return Response.json({ sheets: [{ properties: { sheetId: 0, title: 'Sheet1' } }] });
     if (path === '/upload/drive/v3/files') {
       uploadAttempts++;
       if (file) return new Response(null, { status: 409 });
@@ -86,7 +87,6 @@ test('Viewer submissions handle retries, expired owner authorization, and revoke
       return Response.json({});
     }
     if (path.includes('/developerMetadata/')) return Response.json(marker);
-    if (path.includes('/values/')) return Response.json({ values: rows });
     throw new Error(`Unexpected fixture request for ${path}`);
   });
 
@@ -96,19 +96,37 @@ test('Viewer submissions handle retries, expired owner authorization, and revoke
   assert.match(cookie, /^__Host-eedf-probe-nonce=/);
   assert.doesNotMatch(await page.text(), /test-client-secret|test-refresh-token/);
   const signed = await token(cookie.split('=')[1]);
-  const submit = () => worker.fetch(new Request(`${origin}/api/submit`, {
+  const login = await worker.fetch(new Request(`${origin}/api/session`, {
     method: 'POST', headers: { Authorization: `Bearer ${signed}`, Cookie: cookie, Origin: origin },
+  }), env);
+  assert.equal(login.status, 200);
+  const sessionCookie = login.headers.get('Set-Cookie').split(';')[0];
+  assert.match(login.headers.get('Set-Cookie'), /HttpOnly; SameSite=Strict; Secure/);
+  assert.ok(decodeJwt(sessionCookie.split('=')[1]).exp <= decodeJwt(signed).exp);
+  const resumed = await worker.fetch(new Request(origin, { headers: { Cookie: sessionCookie } }), env);
+  assert.match(await resumed.text(), /<button id="submit" type="button">/);
+  const submit = () => worker.fetch(new Request(`${origin}/api/submit`, {
+    method: 'POST', headers: { Cookie: sessionCookie, Origin: origin },
   }), env);
 
   const first = await submit();
   assert.equal(first.status, 200);
-  assert.deepEqual(await first.json(), { photo: 'uploaded', row: 'created', googleRequests: 8 });
+  assert.deepEqual(await first.json(), { photo: 'uploaded', row: 'created', googleRequests: 5 });
   const retry = await submit();
   assert.equal(retry.status, 200);
-  assert.deepEqual(await retry.json(), { photo: 'already uploaded', row: 'already committed', googleRequests: 10 });
+  assert.deepEqual(await retry.json(), { photo: 'already uploaded', row: 'already committed', googleRequests: 7 });
   assert.equal(rows.length, 1);
   assert.equal(rows[0][1], member);
   assert.equal(rows[0][4], file.id);
+
+  ownsProbeFile = false;
+  assert.equal((await submit()).status, 502);
+  ownsProbeFile = true;
+  fileInProbeFolder = false;
+  assert.equal((await submit()).status, 502);
+  fileInProbeFolder = true;
+  assert.equal(uploadAttempts, 2);
+  assert.equal(appendAttempts, 2);
 
   ownerAuthorizationExpired = true;
   const expired = await submit();
@@ -127,4 +145,38 @@ test('Viewer submissions handle retries, expired owner authorization, and revoke
   assert.equal(uploadAttempts, 2);
   assert.equal(appendAttempts, 2);
   assert.equal(rows.length, 1);
+
+  shared = true;
+  const legacy = await worker.fetch(new Request(`${origin}/api/submit`, {
+    method: 'POST', headers: { Authorization: `Bearer ${signed}`, Cookie: cookie, Origin: origin },
+  }), env);
+  assert.equal(legacy.status, 200);
+  assert.equal(rows.length, 1);
+});
+
+test('expired, tampered, or mismatched application sessions cannot reach Google storage', async t => {
+  t.mock.method(globalThis, 'fetch', () => { throw new Error('Invalid sessions must not contact Google.'); });
+  const key = Buffer.from(env.PROBE_SESSION_KEY, 'base64url');
+  const applicationToken = ({ issuer = origin, aud = audience, exp = '5m' } = {}) => new SignJWT({
+    email: member, email_verified: true,
+  }).setProtectedHeader({ alg: 'HS256' }).setIssuer(issuer).setAudience(aud)
+    .setSubject('fixture-google-id').setIssuedAt().setExpirationTime(exp).sign(key);
+  const valid = await applicationToken();
+  const invalid = [
+    'x'.repeat(4097),
+    valid + 'tampered',
+    await applicationToken({ exp: Math.floor(Date.now() / 1000) - 60 }),
+    await applicationToken({ issuer: 'https://other.example' }),
+    await applicationToken({ aud: 'other-client' }),
+  ];
+  for (const value of invalid) {
+    const response = await worker.fetch(new Request(`${origin}/api/submit`, {
+      method: 'POST', headers: { Cookie: `__Host-eedf-probe-session=${value}`, Origin: origin },
+    }), env);
+    assert.equal(response.status, 401);
+  }
+  const crossOrigin = await worker.fetch(new Request(`${origin}/api/submit`, {
+    method: 'POST', headers: { Cookie: `__Host-eedf-probe-session=${valid}`, Origin: 'https://other.example' },
+  }), env);
+  assert.equal(crossOrigin.status, 403);
 });
