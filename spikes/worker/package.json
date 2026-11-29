@@ -1,0 +1,20 @@
+{
+  "name": "eedf-expense-worker-probe",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-isolation=none worker.test.mjs",
+    "test:browser": "PLAYWRIGHT_BROWSERS_PATH=../../.local/playwright-browsers playwright test",
+    "prepare:probe": "node prepare.mjs",
+    "check:bundle": "wrangler deploy --dry-run",
+    "login": "wrangler login",
+    "deploy:probe": "wrangler deploy --secrets-file ../../.local/worker-probe-secrets.json"
+  },
+  "dependencies": {
+    "jose": "6.2.17"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "wrangler": "4.160.0"
+  }
+}

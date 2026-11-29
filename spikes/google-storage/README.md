@@ -75,12 +75,20 @@ The probe verifies the owner's account and the synthetic spreadsheet's identity.
 
 Each Sheets batch creates a project-visible marker with a unique metadata ID and appends the expense. Sheets applies the batch atomically. A retry reads the marker and checks the expense ID and payload digest before treating it as committed. Keep the submission inputs and markers intact across retries. [Sheets batch updates](https://developers.google.com/workspace/sheets/api/guides/batchupdate) · [Developer metadata](https://developers.google.com/workspace/sheets/api/guides/metadata)
 
+## Live receipt upload retry check
+
+```sh
+node spikes/google-storage/photo-probe.mjs
+```
+
+The probe verifies the synthetic spreadsheet, reserves a Drive file ID, and saves the test inputs in `.local/google-photo-probe.json`. It discards the successful upload response and retries with that ID. Drive returns a conflict for the existing file. The probe verifies the file's folder, name, and checksum, then confirms one matching expense row references that photo. Reruns reuse both records. [Drive upload retries](https://developers.google.com/workspace/drive/api/guides/manage-uploads#use_a_pre-generated_id_to_upload_files)
+
 ## Remaining validation gates
 
 - Google sign-in: valid Gmail account accepted only with current folder sharing; unsigned/expired/wrong-audience credentials rejected. Use a maintained JWT library in the eventual backend; `hasMembership` accepts **already verified** identity claims and does not validate tokens.
 - Narrow access to an existing owner-selected folder and owner-token refresh after access-token expiry.
-- Submission recovery: retain the same expense ID, photo IDs, and payload through draft recovery. Validate retry-safe photo uploads with pre-generated Drive IDs. [Drive upload retries](https://developers.google.com/workspace/drive/api/guides/manage-uploads#use_a_pre-generated_id_to_upload_files)
-- Cloudflare runtime: deploy the authenticated integration probe and measure CPU/subrequests on the actual free plan, including token verification, refresh, uploads, and concurrent calls. Local Node timings are not evidence of Worker CPU compliance.
+- Submission recovery: retain the same expense ID, photo IDs, and payload through draft recovery. Test multiple compressed receipts with production upload sizes.
+- Cloudflare runtime: deploy the [authenticated Worker probe](../worker/README.md) and measure CPU and subrequests on Workers Free.
 - PWA: test camera/gallery, compressed receipt readability, per-account IndexedDB drafts, reload/offline recovery, and deletion only after confirmed submission on target mobile browsers.
 
 References: [Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), [permissions](https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/list), [Google token verification](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), [Sheets append](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/append), [OAuth token expiry](https://developers.google.com/identity/protocols/oauth2), [Worker limits](https://developers.cloudflare.com/workers/platform/limits/).

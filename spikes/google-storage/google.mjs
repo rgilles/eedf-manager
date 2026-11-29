@@ -1,5 +1,5 @@
 // Diagnostic integration code, not a production submission backend.
-const DRIVE = 'https://www.googleapis.com/drive/v3';
+export const DRIVE = 'https://www.googleapis.com/drive/v3';
 export const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 
 export const columns = [
@@ -11,6 +11,11 @@ export const columns = [
 export function syntheticExpenseRow(photoId, expenseId = `probe-${crypto.randomUUID()}`) {
   return [expenseId, 'synthetic@example.invalid', 12.5, 'EUR', photoId,
     '2026-01-15', new Date().toISOString(), 2026, 1, 15, 'Achats alimentaires', 'Weekend', false];
+}
+
+export function syntheticReceiptBytes() {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==';
+  return Uint8Array.from(atob(png), c => c.charCodeAt(0));
 }
 
 export class GoogleProbe {
@@ -31,7 +36,13 @@ export class GoogleProbe {
       }),
       signal: AbortSignal.timeout(30_000),
     });
-    if (!response.ok) throw new Error(`Owner authorization failed (${response.status}); reconnect the association account.`);
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      const error = new Error(`Owner authorization failed (${response.status}); reconnect the association account.`);
+      error.status = response.status;
+      error.code = result?.error === 'invalid_grant' ? 'owner_reconnect_required' : 'owner_authorization_failed';
+      throw error;
+    }
     let result;
     try { result = await response.json(); }
     catch { throw new Error('Google returned an invalid token response.'); }
@@ -116,16 +127,13 @@ export class GoogleProbe {
     }
   }
 
-  async uploadFixture(folderId) {
-    // A synthetic one-pixel PNG; never a member's real receipt.
-    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==';
-    const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
+  async uploadFixture(folderId, { fileId, name = 'synthetic-receipt.png' } = {}) {
     const boundary = `probe_${crypto.randomUUID()}`;
     const body = new Blob([
       `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`,
-      JSON.stringify({ name: 'synthetic-receipt.png', parents: [folderId] }),
+      JSON.stringify({ id: fileId, name, parents: [folderId] }),
       `\r\n--${boundary}\r\nContent-Type: image/png\r\n\r\n`,
-      bytes, `\r\n--${boundary}--\r\n`,
+      syntheticReceiptBytes(), `\r\n--${boundary}--\r\n`,
     ]);
     return this.request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
       method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body,
