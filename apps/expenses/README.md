@@ -18,6 +18,8 @@ Share the new folder directly with approved Gmail members as **Viewer**. Add `ht
 
 ## Deploy and finish owner setup
 
+The first deployment is available at [the expense application](https://eedf-expenses.eedf-expense-worker-probe.workers.dev). Finish owner setup before testing sign-in and submission.
+
 ```sh
 WRANGLER_LOG_PATH=../../.local/expense-deploy.log npm --prefix apps/expenses run deploy
 bash apps/expenses/setup.sh
