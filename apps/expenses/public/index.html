@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#146355"><meta name="description" content="Capture receipts and manage your association expenses, online and offline.">
+  <title>EEDF · Expenses</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<header><a class="brand" href="/" aria-label="EEDF"><img src="/icon.svg" alt="" width="40" height="40"><span>EEDF <small>Association</small></span></a><div class="preferences"><label><span data-text="language">Language</span><select id="language"><option value="en">English</option><option value="fr">Français</option></select></label><label><span data-text="appearance">Appearance</span><select id="theme"><option value="system" data-text="system">Device setting</option><option value="light" data-text="light">Light</option><option value="dark" data-text="dark">Dark</option></select></label></div></header>
+<main>
+  <section class="intro"><p class="eyebrow">EEDF · <span data-text="online" id="connection">Connected</span></p><h1 data-text="title">Association expenses</h1><p data-text="tagline">A receipt, a few details, and you’re done.</p></section>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <section id="login" class="panel"><p data-text="signIn">Sign in with Google to get started.</p><div id="google-button"></div></section>
+  <section id="workspace" hidden>
+    <div class="account"><span id="account"></span><button id="logout" class="quiet" data-text="signOut">Sign out</button></div>
+    <div class="layout">
+    <aside class="panel"><div class="section-title"><h2 data-text="drafts">Drafts</h2><button id="new" class="small" data-text="new">New expense</button></div><p class="hint" data-text="draftHelp"></p><div id="draft-list"></div></aside>
+    <section class="panel editor" id="editor" hidden><form id="expense-form">
+      <div class="section-title"><h2 data-text="new">New expense</h2><span id="expense-id" class="identifier"></span></div>
+      <p id="pending" class="hint" data-text="pending" hidden></p>
+      <fieldset id="fields"><div class="field-grid">
+        <label><span data-text="amount">Amount</span><input name="amount" id="amount" inputmode="decimal" type="text" required autocomplete="off" placeholder="0.00"></label>
+        <label><span data-text="currency">Currency</span><input name="currency" id="currency" maxlength="3" pattern="[A-Z]{3}" required value="EUR" autocomplete="off"></label>
+        <label class="wide"><span data-text="date">Expense date</span><input name="date" id="date" type="date" required></label>
+        <label class="wide"><span data-text="object">Object</span><select name="object" id="object" required></select></label>
+        <label class="wide"><span data-text="budget">Budget type</span><select name="budget" id="budget" required></select></label>
+      </div><label class="checkbox"><input name="reimbursement" id="reimbursement" type="checkbox"><span data-text="reimbursement">Reimbursement required</span></label><p class="hint" data-text="reimbursementHelp"></p>
+      <div class="receipts-heading"><h3 data-text="receipts">Receipt photos</h3><span id="photo-count">0 / 10</span></div><p class="hint" data-text="photosHelp"></p>
+      <div class="photo-actions"><label class="file-button"><span data-text="gallery">Choose photos</span><input id="gallery" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple></label><label class="file-button"><span data-text="camera">Take a photo</span><input id="camera" type="file" accept="image/*" capture="environment"></label></div>
+      <div id="photos" class="photos"></div></fieldset>
+      <div class="form-actions"><button type="button" id="save" class="secondary" data-text="save">Save draft</button><button type="submit" id="submit" data-text="submit">Submit expense</button></div><button type="button" id="delete" class="quiet danger" data-text="delete">Delete draft</button>
+    </form></section></div>
+    <section class="panel submitted"><div class="section-title"><h2 data-text="expenses">Submitted expenses</h2><div class="list-controls"><select id="filter" aria-label="Expense filter"><option value="mine" data-text="mine">My expenses</option><option value="all" data-text="all">All expenses</option></select><button id="refresh" class="secondary small" data-text="refresh">Refresh</button></div></div><div id="expenses"></div></section>
+  </section>
+</main>
+<dialog id="photo-dialog"><button id="close-photo" aria-label="Close">×</button><img alt="Receipt" id="full-photo"></dialog>
+</body></html>
