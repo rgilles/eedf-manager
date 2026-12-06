@@ -6,7 +6,7 @@ export class AppError extends Error {
 }
 
 export class GoogleStorage {
-  constructor(config, fetcher = fetch) { this.config = config; this.fetcher = fetcher; }
+  constructor(config, fetcher = (url, options) => fetch(url, options)) { this.config = config; this.fetcher = fetcher; }
 
   async refresh() {
     const response = await this.fetcher('https://oauth2.googleapis.com/token', {

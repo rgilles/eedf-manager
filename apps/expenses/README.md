@@ -53,11 +53,14 @@ The service worker caches application assets only. It never caches authenticated
 
 ```sh
 npm --prefix apps/expenses test
+npm --prefix apps/expenses run test:runtime
 WRANGLER_LOG_PATH=../../.local/expense-check.log npm --prefix apps/expenses run check
 WRANGLER_LOG_PATH=../../.local/expense-dev.log npm --prefix apps/expenses run test:browser
 node --test --test-isolation=none spikes/google-storage/*.test.mjs
 ```
 
 Browser checks cover offline reload with photos, language/theme persistence, retry after a lost commit response, local cleanup only after acknowledgement, account isolation, stale tabs, storage failures, and an unavailable network while `navigator.onLine` remains true. Protocol tests cover ten photos, lost acknowledgements, concurrent row commits, changed inputs, receipt ownership/linkage, revocation, and cross-account session changes. Browser Google responses and protocol storage responses are fixtures.
+
+The runtime regression executes the storage flow inside workerd with mocked outbound Google responses. It uses the real runtime `fetch`, which detects invocation errors that Node-based and browser endpoint fixtures cannot catch. It requires permission to start the local workerd process.
 
 The synthetic probe's sampled sign-in and retry CPU measurements passed the Free limit, as recorded in [probe results](../../spikes/google-storage/RESULTS.md). This application's new request shapes still need hosted CPU measurements with representative compressed receipts, including ten-photo final commits. Existing-folder selection, mobile camera readability, mobile persistence/install behavior, and production OAuth setup also remain open. Do not treat passing local fixtures as completed hosted acceptance checks.
